@@ -47,9 +47,12 @@
 | 命令 | 功能 | 返回 |
 |---|---|---|
 | `H` | 链路测试 | `Hello World!` |
+| `B` | 读蓝牙信息 | `[BT] ready name=easyfoc-XXXXXXXX linked=1` |
 | `V` | 读实时速度 | `Vel=…`（rad/s） |
 | `A` | 读绝对角度 | `Ang=…`（rad） |
 | `C` | 读电流采样 | `rawA/rawB`、`ia/ib`、`θ`、`Id`、`Iq` |
+
+上电时按 STM32 96 位 UID 生成 `easyfoc-XXXXXXXX` 并写入 KT6368A 的 BLE 名，名字一致则跳过写入；`B` 返回的是本次上电缓存的名字、命名状态与 PC8 连接位。
 
 ### 编码器选择（会失能并重新初始化 FOC）
 
