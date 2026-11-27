@@ -16,7 +16,7 @@ long cpr = AS5600_CPR;                 // 编码器采样精度（如ADC12bit / 
 
 static uint8_t SensorOption = MAGNETIC_SENSOR_AS5600; // 磁传感器选择
 
-static const uint32_t kAs5600MinReadIntervalUs = 400;
+static const uint32_t kAs5600MinReadIntervalUs = 200;
 static uint32_t as5600LastReadUs = 0;
 static float cachedAngle = 0;
 
