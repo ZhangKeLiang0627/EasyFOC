@@ -12,8 +12,12 @@ static const uint32_t kReplyTimeoutMs = 300;
 static const uint32_t kProbeAttempts = 3;
 static const uint32_t kProbeIntervalMs = 100;
 static const uint32_t kRebootSettleMs = 1200;
+static const uint8_t kNameVerifyAttempts = 3;
+static const uint32_t kNameVerifyRetryMs = 200;
 static const uint16_t kReplyLineBytes = 48;
 static const uint16_t kBleNameBytes = 21;
+static const uint16_t kSppNameBytes = 32;
+static const uint16_t kNameCommandBytes = 40;
 static const char kNamePrefix[] = "EasyFOC-";
 
 static char deviceName[kBleNameBytes + 1];
@@ -177,25 +181,50 @@ static uint8_t probeModule(void)
     return readValue("AT+TM\r\n", "TM+", name, (uint16_t)sizeof(name));
 }
 
-static uint8_t readBleName(char* nameOut, uint16_t nameOutSize)
+static uint8_t readDeviceName(const char* queryCommand, const char* replyPrefix, char* nameOut, uint16_t nameOutSize)
 {
-    return readValue("AT+TM\r\n", "TM+", nameOut, nameOutSize);
+    return readValue(queryCommand, replyPrefix, nameOut, nameOutSize);
 }
 
-static uint8_t writeBleName(const char* name)
+static uint8_t hasExpectedName(const char* queryCommand, const char* replyPrefix)
 {
-    char command[kBleNameBytes + 8];
+    char currentName[kSppNameBytes + 1] = {0};
 
-    snprintf(command, sizeof(command), "AT+BM%s\r\n", name);
+    return (readDeviceName(queryCommand, replyPrefix, currentName, (uint16_t)sizeof(currentName)) != 0) &&
+           (strcmp(currentName, deviceName) == 0);
+}
+
+static uint8_t writeDeviceName(const char* commandPrefix, const char* name)
+{
+    char command[kNameCommandBytes];
+
+    snprintf(command, sizeof(command), "%s%s\r\n", commandPrefix, name);
 
     return writeCommand(command);
 }
 
+static uint8_t waitForExpectedName(const char* queryCommand, const char* replyPrefix)
+{
+    uint8_t attempt;
+
+    for (attempt = 0; attempt < kNameVerifyAttempts; attempt++)
+    {
+        if (hasExpectedName(queryCommand, replyPrefix) != 0)
+        {
+            return 1;
+        }
+
+        delay_ms(kNameVerifyRetryMs);
+    }
+
+    return 0;
+}
+
 KT6368A_State KT6368A_Begin(void)
 {
-    char currentName[kBleNameBytes + 1] = {0};
     uint8_t isPresent = 0;
     uint8_t attempt;
+    uint8_t isRenameRequired = 0;
 
     enterAtMode();
     buildDeviceName(deviceName, (uint16_t)sizeof(deviceName));
@@ -216,21 +245,43 @@ KT6368A_State KT6368A_Begin(void)
         return KT6368A_Absent;
     }
 
-    if ((readBleName(currentName, (uint16_t)sizeof(currentName)) != 0) &&
-        (strcmp(currentName, deviceName) == 0))
+    if (hasExpectedName("AT+TM\r\n", "TM+") == 0)
+    {
+        if (writeDeviceName("AT+BM", deviceName) == 0)
+        {
+            leaveAtMode();
+            return KT6368A_RenameFailed;
+        }
+
+        isRenameRequired = 1;
+    }
+
+    if (hasExpectedName("AT+TD\r\n", "TD+") == 0)
+    {
+        if (writeDeviceName("AT+BD", deviceName) == 0)
+        {
+            leaveAtMode();
+            return KT6368A_RenameFailed;
+        }
+
+        isRenameRequired = 1;
+    }
+
+    if (isRenameRequired == 0)
     {
         leaveAtMode();
         return KT6368A_Ready;
     }
 
-    if (writeBleName(deviceName) == 0)
+    sendCommand("AT+CZ\r\n");
+    delay_ms(kRebootSettleMs);
+
+    if ((waitForExpectedName("AT+TM\r\n", "TM+") == 0) ||
+        (waitForExpectedName("AT+TD\r\n", "TD+") == 0))
     {
         leaveAtMode();
         return KT6368A_RenameFailed;
     }
-
-    sendCommand("AT+CZ\r\n");
-    delay_ms(kRebootSettleMs);
 
     leaveAtMode();
     return KT6368A_Renamed;
