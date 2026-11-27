@@ -14,7 +14,7 @@ static const uint32_t kProbeIntervalMs = 100;
 static const uint32_t kRebootSettleMs = 1200;
 static const uint16_t kReplyLineBytes = 48;
 static const uint16_t kBleNameBytes = 21;
-static const char kNamePrefix[] = "easyfoc-";
+static const char kNamePrefix[] = "EasyFOC-";
 
 static char deviceName[kBleNameBytes + 1];
 

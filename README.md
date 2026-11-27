@@ -47,12 +47,13 @@
 | 命令 | 功能 | 返回 |
 |---|---|---|
 | `H` | 链路测试 | `Hello World!` |
-| `B` | 读蓝牙信息 | `[BT] ready name=easyfoc-XXXXXXXX linked=1` |
+| `B` | 读蓝牙信息 | `[BT] ready name=EasyFOC-XXXXXXXX linked=1` |
+| `F` | 读控制环实际频率 | `[FOC] tick=… loop=… paused=…`（Hz） |
 | `V` | 读实时速度 | `Vel=…`（rad/s） |
 | `A` | 读绝对角度 | `Ang=…`（rad） |
 | `C` | 读电流采样 | `rawA/rawB`、`ia/ib`、`θ`、`Id`、`Iq` |
 
-上电时按 STM32 96 位 UID 生成 `easyfoc-XXXXXXXX` 并写入 KT6368A 的 BLE 名，名字一致则跳过写入；`B` 返回的是本次上电缓存的名字、命名状态与 PC8 连接位。
+上电时按 STM32 96 位 UID 生成 `EasyFOC-XXXXXXXX` 并写入 KT6368A 的 BLE 名，名字一致则跳过写入；`B` 返回的是本次上电缓存的名字、命名状态与 PC8 连接位。`F` 的 `tick` 是 TIM10 通知频率（标称 10kHz），`loop` 是任务实际跑完 `move + loopFOC` 的频率，两者差值即丢拍。
 
 ### 编码器选择（会失能并重新初始化 FOC）
 

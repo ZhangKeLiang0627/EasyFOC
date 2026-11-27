@@ -33,6 +33,12 @@ extern uint8_t USART6_Recive_flag;
 // FOC 环暂停：切换传感器 / 重新标定期间置 1（标定需独占开环电压向量，且此时不应驱动电机）
 static volatile uint8_t isFocPaused = 0;
 
+static volatile float focLoopRateHz = 0;
+static volatile float focTickRateHz = 0;
+static volatile uint32_t focTickCount = 0;
+
+static const uint32_t kFocRateWindowUs = 200000;
+
 // 电流限幅上限（A），取 DRV8313 的过流保护点
 #define MAX_CURRENT_LIMIT 2.0f
 
@@ -412,6 +418,10 @@ void Commander_Proc(void)
 			printf("Vel=%.2f\r\n", shaft_velocity);
 			break;
 
+		case 'F': // F  读控制环实际频率（中断节拍 / 任务执行）
+			printf("[FOC] tick=%.1fHz loop=%.1fHz paused=%d\r\n", focTickRateHz, focLoopRateHz, isFocPaused);
+			break;
+
 		case 'A': // A  读绝对角度
 			printf("Ang=%.2f\r\n", shaft_angle);
 			break;
@@ -590,6 +600,10 @@ void FOCLoop_task(void *pvParameters)
 	TIM_ClearFlag(TIM10, TIM_FLAG_Update);
 	TIM_ITConfig(TIM10, TIM_IT_Update, ENABLE);
 
+	uint32_t windowTicks = 0;
+	uint32_t tickBase = 0;
+	uint32_t windowStartUs = _micros();
+
 	while (1)
 	{
 		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
@@ -599,6 +613,20 @@ void FOCLoop_task(void *pvParameters)
 
 		move(target);
 		loopFOC();
+
+		windowTicks++;
+
+		const uint32_t tickNow = focTickCount;
+		const uint32_t elapsedUs = _micros() - windowStartUs;
+
+		if (elapsedUs >= kFocRateWindowUs)
+		{
+			focLoopRateHz = (float)windowTicks * 1000000.0f / (float)elapsedUs;
+			focTickRateHz = (float)(tickNow - tickBase) * 1000000.0f / (float)elapsedUs;
+			windowTicks = 0;
+			tickBase = tickNow;
+			windowStartUs += elapsedUs;
+		}
 	}
 }
 
@@ -609,6 +637,7 @@ void TIM1_UP_TIM10_IRQHandler(void)
 		TIM_ClearITPendingBit(TIM10, TIM_IT_Update);
 
 		BaseType_t isTaskWoken = pdFALSE;
+		focTickCount++;
 		vTaskNotifyGiveFromISR(FOCLoopTask_Handler, &isTaskWoken);
 		portYIELD_FROM_ISR(isTaskWoken);
 	}
