@@ -128,17 +128,6 @@ C       # 读 Id/Iq，Id 应贴近 0
 ED      # 失能
 ```
 
-### 控制环开销（STM32F401 @84MHz + AS5600）
-
-| 项目 | 实测 |
-|---|---|
-| TIM10 节拍 | 10000 Hz |
-| FOC 任务循环 | 10000 Hz（跑满，无丢拍） |
-| 单次 `move + loopFOC` | 86~90 µs（DC current 88 µs / FOC current 89 µs） |
-| CPU 占用 | 约 89% |
-
-开销大头是 AS5600 的阻塞 I2C：400 kHz 下一次 raw angle 事务约 120 µs，按 200 µs 节流摊到每个 tick 约 60 µs；电流环算法本体约 32 µs，DC current 与 FOC current 只差约 1 µs。`setPhaseVoltage` 的 `Ud != 0` 分支原先调用库 `atan2`（double），在无 FP64 的 M4F 上是软件模拟、单次约 45 µs，已换成单精度近似 `_atan2`（误差 0.3°），`_normalizeAngle` 同步改用 `fmodf`。
-
 ## 鸣谢
 - [@稚晖君](https://github.com/peng-zhihui)的项目[Ctrl-FOC-Lite](https://github.com/peng-zhihui/Ctrl-FOC-Lite)：为本项目提供了主要的硬件设计参考。
 - 开源项目[SimpleFOC](https://github.com/simplefoc/Arduino-FOC)：为本项目提供了电机驱动算法。
