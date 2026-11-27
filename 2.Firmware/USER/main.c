@@ -35,9 +35,12 @@ static volatile uint8_t isFocPaused = 0;
 
 static volatile float focLoopRateHz = 0;
 static volatile float focTickRateHz = 0;
+static volatile float focLoopCostUsAvg = 0;
+static volatile float focLoopCostUsMax = 0;
 static volatile uint32_t focTickCount = 0;
 
 static const uint32_t kFocRateWindowUs = 200000;
+static const float kFocPeriodUs = 100.0f;
 
 // 电流限幅上限（A），取 DRV8313 的过流保护点
 #define MAX_CURRENT_LIMIT 2.0f
@@ -94,6 +97,10 @@ int main(void)
 	Oled_u8g2_SendBuffer();
 
 	// EasyFOC初始化
+	CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+	DWT->CYCCNT = 0;
+	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
 	EasyFOC_Init();
 	M1_Disable();
 	// M1_Enable();
@@ -310,8 +317,8 @@ void Commander_Proc(void)
 				// 3505（AS5047P 装配）电流环 PI，避免从 S0 切回来残留 2804 增益
 				PID_current_q.P = 1.2f;
 				PID_current_q.I = 75.0f;
-				PID_current_d.P = 0.0f;
-				PID_current_d.I = 0.0f;
+				PID_current_d.P = 1.2f;
+				PID_current_d.I = 75.0f;
 				printf("[S1] 3505 current-loop PI restored: Iq P=%.2f I=%.1f | Id P=%.2f I=%.1f\r\n",
 					   PID_current_q.P, PID_current_q.I, PID_current_d.P, PID_current_d.I);
 
@@ -418,8 +425,10 @@ void Commander_Proc(void)
 			printf("Vel=%.2f\r\n", shaft_velocity);
 			break;
 
-		case 'F': // F  读控制环实际频率（中断节拍 / 任务执行）
-			printf("[FOC] tick=%.1fHz loop=%.1fHz paused=%d\r\n", focTickRateHz, focLoopRateHz, isFocPaused);
+		case 'F': // F  读控制环实际频率、单次执行耗时与 CPU 占用
+			printf("[FOC] tick=%.1fHz loop=%.1fHz cost=%.1fus max=%.1fus load=%.0f%% paused=%d\r\n",
+				   focTickRateHz, focLoopRateHz, focLoopCostUsAvg, focLoopCostUsMax,
+				   focLoopCostUsAvg * 100.0f / kFocPeriodUs, isFocPaused);
 			break;
 
 		case 'A': // A  读绝对角度
@@ -489,7 +498,7 @@ void Commander_Proc(void)
 			}
 			break;
 
-		case 'N': // N 切换力矩控制方式，V -> 电压模式 / C -> DC current 电流闭环
+		case 'N': // N 切换力矩控制方式，V -> 电压模式 / C -> DC current / F -> FOC current
 			switch (USART6_RX_BUF[1])
 			{
 			case 'V':
@@ -502,6 +511,12 @@ void Commander_Proc(void)
 				target = 0;
 				torque_controller = Type_dc_current;
 				printf("TorqueCtrl = DC current!\r\n");
+				break;
+
+			case 'F':
+				target = 0;
+				torque_controller = Type_foc_current;
+				printf("TorqueCtrl = FOC current!\r\n");
 				break;
 
 			default:
@@ -602,6 +617,8 @@ void FOCLoop_task(void *pvParameters)
 
 	uint32_t windowTicks = 0;
 	uint32_t tickBase = 0;
+	uint32_t cycleSum = 0;
+	uint32_t cycleMax = 0;
 	uint32_t windowStartUs = _micros();
 
 	while (1)
@@ -611,8 +628,14 @@ void FOCLoop_task(void *pvParameters)
 		if (isFocPaused)
 			continue;
 
+		const uint32_t cycleStart = DWT->CYCCNT;
 		move(target);
 		loopFOC();
+		const uint32_t cycleUsed = DWT->CYCCNT - cycleStart;
+
+		cycleSum += cycleUsed;
+		if (cycleUsed > cycleMax)
+			cycleMax = cycleUsed;
 
 		windowTicks++;
 
@@ -621,9 +644,14 @@ void FOCLoop_task(void *pvParameters)
 
 		if (elapsedUs >= kFocRateWindowUs)
 		{
+			const float coreCyclesPerUs = (float)SystemCoreClock * 1e-6f;
 			focLoopRateHz = (float)windowTicks * 1000000.0f / (float)elapsedUs;
 			focTickRateHz = (float)(tickNow - tickBase) * 1000000.0f / (float)elapsedUs;
+			focLoopCostUsAvg = (float)cycleSum / ((float)windowTicks * coreCyclesPerUs);
+			focLoopCostUsMax = (float)cycleMax / coreCyclesPerUs;
 			windowTicks = 0;
+			cycleSum = 0;
+			cycleMax = 0;
 			tickBase = tickNow;
 			windowStartUs += elapsedUs;
 		}

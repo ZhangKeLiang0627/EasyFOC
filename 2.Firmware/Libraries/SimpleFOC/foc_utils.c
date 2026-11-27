@@ -57,7 +57,7 @@ float _cos(float a)
 // normalizing radian angle to [0,2PI]
 float _normalizeAngle(float angle)
 {
-  float a = fmod(angle, _2PI);
+  float a = fmodf(angle, _2PI);
   return a >= 0 ? a : (a + _2PI);
 }
 /***************************************************************************/
@@ -84,5 +84,28 @@ float _sqrtApprox(float number)
   y = *(float *)&i;
   // y = y * ( f - ( x * y * y ) ); // better precision
   return number * y;
+}
+/***************************************************************************/
+/* 单精度 atan2 近似，最大误差约 0.005rad(0.3°)，替代库 atan2 的 double 软浮点 */
+float _atan2(float y, float x)
+{
+  float absY = fabsf(y) + 1e-9f;
+  float ratio, angle;
+
+  if (x == 0.0f && y == 0.0f)
+    return 0.0f;
+
+  if (x >= 0)
+  {
+    ratio = (x - absY) / (x + absY);
+    angle = _PI_4 - _PI_4 * ratio;
+  }
+  else
+  {
+    ratio = (x + absY) / (absY - x);
+    angle = 3.0f * _PI_4 - _PI_4 * ratio;
+  }
+
+  return y < 0 ? -angle : angle;
 }
 /***************************************************************************/

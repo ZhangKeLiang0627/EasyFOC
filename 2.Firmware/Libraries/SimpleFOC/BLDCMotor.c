@@ -258,7 +258,7 @@ void setPhaseVoltage(float Uq, float Ud, float angle_el)
 		Uout = _sqrt(Ud * Ud + Uq * Uq) / voltage_power_supply;
 		// angle normalisation in between 0 and 2pi
 		// only necessary if using _sin and _cos - approximation functions
-		angle_el = _normalizeAngle(angle_el + atan2(Uq, Ud));
+		angle_el = _normalizeAngle(angle_el + _atan2(Uq, Ud));
 	}
 	else
 	{ // only Uq available - no need for atan2 and sqrt

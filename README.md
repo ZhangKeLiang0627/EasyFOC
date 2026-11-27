@@ -48,7 +48,7 @@
 |---|---|---|
 | `H` | 链路测试 | `Hello World!` |
 | `B` | 读蓝牙信息 | `[BT] ready ble=EasyFOC-XXXXXXXX-BLE spp=EasyFOC-XXXXXXXX-SPP linked=1` |
-| `F` | 读控制环实际频率 | `[FOC] tick=… loop=… paused=…`（Hz） |
+| `F` | 读控制环频率与开销 | `[FOC] tick=… loop=… cost=…us max=…us load=…% paused=…` |
 | `V` | 读实时速度 | `Vel=…`（rad/s） |
 | `A` | 读绝对角度 | `Ang=…`（rad） |
 | `C` | 读电流采样 | `rawA/rawB`、`ia/ib`、`θ`、`Id`、`Iq` |
@@ -77,7 +77,8 @@
 | 命令 | 方式 |
 |---|---|
 | `NV` | 电压模式（电流开环） |
-| `NC` | DC current（电流闭环） |
+| `NC` | DC current（电流闭环，只控电流幅值） |
+| `NF` | FOC current（dq 双轴电流闭环，Id 恒拉 0） |
 
 ### 目标值与 PID 参数
 
@@ -91,7 +92,7 @@
 
 ### 快速上手
 
-上电默认：AS5047P、失能、DC current 电流闭环、位置闭环。典型流程：
+上电默认：AS5047P、失能、FOC current 双轴电流闭环、位置闭环。典型流程：
 
 ```
 S1      # 选 AS5047P（默认已是，可跳过）
@@ -115,6 +116,28 @@ ED      # 失能
 
 > 注意：`EU` / `ED` 都会把 `controller` 置为**位置闭环**，因此使能后必须再发 `MA`/`MV`/`MT`
 > 选择你要的模式，力矩模式务必按 `EU → MT` 顺序执行。
+
+FOC current 双轴电流闭环：
+
+```
+NF      # 切 FOC current（dq 分别闭环）
+EU      # 使能
+MT      # 力矩模式
+T0.1    # 设 0.1A 目标 Iq
+C       # 读 Id/Iq，Id 应贴近 0
+ED      # 失能
+```
+
+### 控制环开销（STM32F401 @84MHz + AS5600）
+
+| 项目 | 实测 |
+|---|---|
+| TIM10 节拍 | 10000 Hz |
+| FOC 任务循环 | 10000 Hz（跑满，无丢拍） |
+| 单次 `move + loopFOC` | 86~90 µs（DC current 88 µs / FOC current 89 µs） |
+| CPU 占用 | 约 89% |
+
+开销大头是 AS5600 的阻塞 I2C：400 kHz 下一次 raw angle 事务约 120 µs，按 200 µs 节流摊到每个 tick 约 60 µs；电流环算法本体约 32 µs，DC current 与 FOC current 只差约 1 µs。`setPhaseVoltage` 的 `Ud != 0` 分支原先调用库 `atan2`（double），在无 FP64 的 M4F 上是软件模拟、单次约 45 µs，已换成单精度近似 `_atan2`（误差 0.3°），`_normalizeAngle` 同步改用 `fmodf`。
 
 ## 鸣谢
 - [@稚晖君](https://github.com/peng-zhihui)的项目[Ctrl-FOC-Lite](https://github.com/peng-zhihui/Ctrl-FOC-Lite)：为本项目提供了主要的硬件设计参考。

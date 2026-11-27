@@ -129,7 +129,7 @@ void EasyFOC_Init(void)
 	voltage_limit = 6.0f;			  // V，主要为限制电机最大电流，最大值需小于12/1.732=6.9
 	velocity_limit = 40;			  // rad/s，角度模式时限制最大转速，力矩模式和速度模式不起作用
 	current_limit = 0.5f;			  // A，3505额定≤0.5A
-	torque_controller = Type_dc_current; // 上电默认 DC current 电流环，N V 可切电压模式
+	torque_controller = Type_foc_current; // 上电默认 FOC current（dq 双轴电流环），N V / N C 可切
 	controller = Type_angle;		  // 上电默认位置闭环（使能后守住当前位置）；M V / M T 可切
 	pole_pairs = 11;				  // 电机极对数，3505电机+AS5047P为11；虽然可以上电检测但有失败的概率
 
@@ -143,8 +143,8 @@ void EasyFOC_Init(void)
 	LPF_velocity.Tf = 0.01f;
 
 	// 电流环
-	PID_current_d.P = 0.0f; 		  // 电流环PI参数，可以进入 PID_init() 函数中修改其它参数
-	PID_current_d.I = 0.0f;			  // 电流环I参数不太好调试，设置为0只用P参数也可以
+	PID_current_d.P = 1.2f; 		  // d轴与q轴同参，相电阻≈0.89Ω
+	PID_current_d.I = 75.0f;		  // d轴积分拉Id回0，避免高速时d轴电流白白发热
 	PID_current_q.P = 1.2f; 		  // 电流环P单位=欧姆(≈相电阻)，保守初值3，运行时用 Q 命令调
 	PID_current_q.I = 75.0f; 		  // 电流环I单位=欧姆/秒，保守初值50消除稳态误差，运行时用 W 命令慢慢加
 
