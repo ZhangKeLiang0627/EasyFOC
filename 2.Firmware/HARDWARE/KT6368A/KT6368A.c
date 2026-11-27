@@ -19,8 +19,11 @@ static const uint16_t kBleNameBytes = 21;
 static const uint16_t kSppNameBytes = 32;
 static const uint16_t kNameCommandBytes = 40;
 static const char kNamePrefix[] = "EasyFOC-";
+static const char kBleSuffix[] = "-BLE";
+static const char kSppSuffix[] = "-SPP";
 
-static char deviceName[kBleNameBytes + 1];
+static char bleName[kBleNameBytes + 1];
+static char sppName[kSppNameBytes + 1];
 
 static uint32_t readUidWord(uint8_t index)
 {
@@ -32,9 +35,9 @@ static uint32_t readUidTag(void)
     return readUidWord(0) ^ readUidWord(1) ^ readUidWord(2);
 }
 
-static void buildDeviceName(char* nameOut, uint16_t nameOutSize)
+static void buildDeviceName(char* nameOut, uint16_t nameOutSize, const char* suffix)
 {
-    snprintf(nameOut, nameOutSize, "%s%08lX", kNamePrefix, (unsigned long)readUidTag());
+    snprintf(nameOut, nameOutSize, "%s%08lX%s", kNamePrefix, (unsigned long)readUidTag(), suffix);
 }
 
 static void flushInput(void)
@@ -186,12 +189,12 @@ static uint8_t readDeviceName(const char* queryCommand, const char* replyPrefix,
     return readValue(queryCommand, replyPrefix, nameOut, nameOutSize);
 }
 
-static uint8_t hasExpectedName(const char* queryCommand, const char* replyPrefix)
+static uint8_t hasExpectedName(const char* queryCommand, const char* replyPrefix, const char* expectedName)
 {
     char currentName[kSppNameBytes + 1] = {0};
 
     return (readDeviceName(queryCommand, replyPrefix, currentName, (uint16_t)sizeof(currentName)) != 0) &&
-           (strcmp(currentName, deviceName) == 0);
+           (strcmp(currentName, expectedName) == 0);
 }
 
 static uint8_t writeDeviceName(const char* commandPrefix, const char* name)
@@ -203,13 +206,13 @@ static uint8_t writeDeviceName(const char* commandPrefix, const char* name)
     return writeCommand(command);
 }
 
-static uint8_t waitForExpectedName(const char* queryCommand, const char* replyPrefix)
+static uint8_t waitForExpectedName(const char* queryCommand, const char* replyPrefix, const char* expectedName)
 {
     uint8_t attempt;
 
     for (attempt = 0; attempt < kNameVerifyAttempts; attempt++)
     {
-        if (hasExpectedName(queryCommand, replyPrefix) != 0)
+        if (hasExpectedName(queryCommand, replyPrefix, expectedName) != 0)
         {
             return 1;
         }
@@ -227,7 +230,8 @@ KT6368A_State KT6368A_Begin(void)
     uint8_t isRenameRequired = 0;
 
     enterAtMode();
-    buildDeviceName(deviceName, (uint16_t)sizeof(deviceName));
+    buildDeviceName(bleName, (uint16_t)sizeof(bleName), kBleSuffix);
+    buildDeviceName(sppName, (uint16_t)sizeof(sppName), kSppSuffix);
 
     for (attempt = 0; (attempt < kProbeAttempts) && (isPresent == 0); attempt++)
     {
@@ -245,9 +249,9 @@ KT6368A_State KT6368A_Begin(void)
         return KT6368A_Absent;
     }
 
-    if (hasExpectedName("AT+TM\r\n", "TM+") == 0)
+    if (hasExpectedName("AT+TM\r\n", "TM+", bleName) == 0)
     {
-        if (writeDeviceName("AT+BM", deviceName) == 0)
+        if (writeDeviceName("AT+BM", bleName) == 0)
         {
             leaveAtMode();
             return KT6368A_RenameFailed;
@@ -256,9 +260,9 @@ KT6368A_State KT6368A_Begin(void)
         isRenameRequired = 1;
     }
 
-    if (hasExpectedName("AT+TD\r\n", "TD+") == 0)
+    if (hasExpectedName("AT+TD\r\n", "TD+", sppName) == 0)
     {
-        if (writeDeviceName("AT+BD", deviceName) == 0)
+        if (writeDeviceName("AT+BD", sppName) == 0)
         {
             leaveAtMode();
             return KT6368A_RenameFailed;
@@ -276,8 +280,8 @@ KT6368A_State KT6368A_Begin(void)
     sendCommand("AT+CZ\r\n");
     delay_ms(kRebootSettleMs);
 
-    if ((waitForExpectedName("AT+TM\r\n", "TM+") == 0) ||
-        (waitForExpectedName("AT+TD\r\n", "TD+") == 0))
+    if ((waitForExpectedName("AT+TM\r\n", "TM+", bleName) == 0) ||
+        (waitForExpectedName("AT+TD\r\n", "TD+", sppName) == 0))
     {
         leaveAtMode();
         return KT6368A_RenameFailed;
@@ -287,9 +291,14 @@ KT6368A_State KT6368A_Begin(void)
     return KT6368A_Renamed;
 }
 
-const char* KT6368A_GetName(void)
+const char* KT6368A_GetBleName(void)
 {
-    return deviceName;
+    return bleName;
+}
+
+const char* KT6368A_GetSppName(void)
+{
+    return sppName;
 }
 
 uint8_t KT6368A_IsLinked(void)

@@ -106,8 +106,8 @@ int main(void)
 	Oled_u8g2_SendBuffer();
 
 	bluetoothState = KT6368A_Begin();
-	printf("[BT] %s name=%s linked=%u\r\n",
-		   KT6368A_StateText(bluetoothState), KT6368A_GetName(), KT6368A_IsLinked());
+	printf("[BT] %s ble=%s spp=%s linked=%u\r\n",
+		   KT6368A_StateText(bluetoothState), KT6368A_GetBleName(), KT6368A_GetSppName(), KT6368A_IsLinked());
 
 	xTaskCreate((TaskFunction_t)led0_task, "led0_task", 64, NULL, 2, &LED0Task_Handler);
 	xTaskCreate((TaskFunction_t)OledRefresh_task, "OledRefresh_task", 512, NULL, 6, &OledRefreshTask_Handler);
@@ -247,8 +247,8 @@ void Commander_Proc(void)
 
 		case 'B':
 		case 'b':
-			printf("[BT] %s name=%s linked=%u\r\n",
-				   KT6368A_StateText(bluetoothState), KT6368A_GetName(), KT6368A_IsLinked());
+			printf("[BT] %s ble=%s spp=%s linked=%u\r\n",
+				   KT6368A_StateText(bluetoothState), KT6368A_GetBleName(), KT6368A_GetSppName(), KT6368A_IsLinked());
 			break;
 
 		case 'S':

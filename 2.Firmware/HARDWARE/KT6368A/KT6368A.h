@@ -12,7 +12,8 @@ typedef enum
 } KT6368A_State;
 
 KT6368A_State KT6368A_Begin(void);
-const char*   KT6368A_GetName(void);
+const char*   KT6368A_GetBleName(void);
+const char*   KT6368A_GetSppName(void);
 uint8_t       KT6368A_IsLinked(void);
 const char*   KT6368A_StateText(KT6368A_State state);
 
