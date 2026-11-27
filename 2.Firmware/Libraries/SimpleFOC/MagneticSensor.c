@@ -16,6 +16,10 @@ long cpr = AS5600_CPR;                 // 编码器采样精度（如ADC12bit / 
 
 static uint8_t SensorOption = MAGNETIC_SENSOR_AS5600; // 磁传感器选择
 
+static const uint32_t kAs5600MinReadIntervalUs = 400;
+static uint32_t as5600LastReadUs = 0;
+static float cachedAngle = 0;
+
 /**
  * @brief MagneticSensor_Init
  * @brief 初始化磁传感器
@@ -98,6 +102,18 @@ float getAngle(void)
 {
     float d_angle;
 
+    if (SensorOption == MAGNETIC_SENSOR_AS5600)
+    {
+        const uint32_t nowUs = _micros();
+
+        if ((uint32_t)(nowUs - as5600LastReadUs) < kAs5600MinReadIntervalUs)
+        {
+            return cachedAngle;
+        }
+
+        as5600LastReadUs = nowUs;
+    }
+
     // float angle_data = AS5600_GetRawAngle();
     // float angle_data = AS5047P_GetRawAngle();
     float angle_data = _GetRawAngle();
@@ -113,7 +129,9 @@ float getAngle(void)
     angle_data_prev = angle_data;
     // return the full angle
     // (number of full rotations)*2PI + current sensor angle
-    return (full_rotation_offset + (angle_data / (float)cpr) * _2PI);
+    cachedAngle = full_rotation_offset + (angle_data / (float)cpr) * _2PI;
+
+    return cachedAngle;
 }
 
 // float getAngle(void)

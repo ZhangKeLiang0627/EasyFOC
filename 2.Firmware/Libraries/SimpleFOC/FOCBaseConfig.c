@@ -61,7 +61,7 @@ void TIM10_FOC_Init(void)
 
 	NVIC_InitStructure.NVIC_IRQChannel = TIM1_UP_TIM10_IRQn;
 	NVIC_InitStructure.NVIC_IRQChannelCmd = ENABLE;
-	NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 1; // 必须高于 FreeRTOS 可管理上限(5)
+	NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 5; // 必须 >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY
 	NVIC_InitStructure.NVIC_IRQChannelSubPriority = 0;
 	NVIC_Init(&NVIC_InitStructure);
 
@@ -151,23 +151,9 @@ void EasyFOC_Init(void)
 	Motor_init();
 	Motor_initFOC(1.3760f, CW); // 已校准：提供偏移角和方向，开机跳过零点校准（不转电机）
 
-	// 编码器 / 电流偏置 / 电角度零点标定就绪后，再使能 10kHz 电流环中断
+	// 编码器 / 电流偏置 / 电角度零点标定就绪后再建 FOC 任务，任务内使能 TIM10 中断
 	TIM10_FOC_Init();
 	TIM_ClearFlag(TIM10, TIM_FLAG_Update);
-	TIM_ITConfig(TIM10, TIM_IT_Update, ENABLE);
 
 	printf("EasyFOC Init is OK!\r\nMotor is ready.\r\n");
-}
-
-#include "CommonMacro.h"
-
-// 10kHz 电流环中断（TIM10 更新中断）：直接调用 loopFOC()，不另设 ISR 函数
-void TIM1_UP_TIM10_IRQHandler(void)
-{
-	if (TIM_GetITStatus(TIM10, TIM_IT_Update) == SET)
-	{
-		TIM_ClearITPendingBit(TIM10, TIM_IT_Update);
-
-		loopFOC();
-	}
 }

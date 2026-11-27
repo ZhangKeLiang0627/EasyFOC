@@ -339,7 +339,7 @@
               <MiscControls></MiscControls>
               <Define>STM32F401xx,USE_STDPERIPH_DRIVER,__TARGET_FPU_VFP</Define>
               <Undefine></Undefine>
-              <IncludePath>..\CORE;..\SYSTEM\delay;..\SYSTEM\sys;..\SYSTEM\usart;..\USER;..\FWLIB\inc;..\SYSTEM;..\Libraries\SimpleFOC;..\Libraries\U8G2;..\HARDWARE\ADC;..\HARDWARE\AS5600;..\HARDWARE\BEEPER;..\HARDWARE\LED;..\HARDWARE\MultiButton;..\HARDWARE\OLED;..\HARDWARE\SPI;..\HARDWARE\MyIIC;..\HARDWARE\AS5047P;..\FreeRTOS\include;..\FreeRTOS\portable\RVDS\ARM_CM4F</IncludePath>
+              <IncludePath>..\CORE;..\SYSTEM\delay;..\SYSTEM\sys;..\SYSTEM\usart;..\USER;..\FWLIB\inc;..\SYSTEM;..\Libraries\SimpleFOC;..\Libraries\U8G2;..\HARDWARE\ADC;..\HARDWARE\AS5600;..\HARDWARE\BEEPER;..\HARDWARE\LED;..\HARDWARE\MultiButton;..\HARDWARE\OLED;..\HARDWARE\SPI;..\HARDWARE\MyIIC;..\HARDWARE\AS5047P;..\HARDWARE\KT6368A;..\FreeRTOS\include;..\FreeRTOS\portable\RVDS\ARM_CM4F</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -472,6 +472,16 @@
               <FileName>AS5600.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\HARDWARE\AS5600\AS5600.h</FilePath>
+            </File>
+            <File>
+              <FileName>KT6368A.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\HARDWARE\KT6368A\KT6368A.c</FilePath>
+            </File>
+            <File>
+              <FileName>KT6368A.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\HARDWARE\KT6368A\KT6368A.h</FilePath>
             </File>
             <File>
               <FileName>MyADC.c</FileName>

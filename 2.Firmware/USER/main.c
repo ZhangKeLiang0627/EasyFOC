@@ -14,10 +14,13 @@
 #include "u8g2.h"
 #include "u8g2_Init.h"
 #include "OLED_User.h"
+#include "KT6368A.h"
 
 #include "FOCuser_Inc.h"
 
 u8g2_t u8g2; 
+
+static KT6368A_State bluetoothState;
 
 uint8_t KeyNum = 0;
 uint8_t EncoderNum = 0;
@@ -27,11 +30,8 @@ float target;
 float BatteryVoltage;
 extern uint8_t USART6_Recive_flag;
 
-// loopFOC() 运行位置：1 = TIM10 10kHz 中断（AS5047P/SPI）；0 = 1kHz FOCLoop_task（AS5600/I2C 读太慢）
-static uint8_t foc_loop_in_isr = 1;
-
 // FOC 环暂停：切换传感器 / 重新标定期间置 1（标定需独占开环电压向量，且此时不应驱动电机）
-static volatile uint8_t foc_pause = 0;
+static volatile uint8_t isFocPaused = 0;
 
 // 电流限幅上限（A），取 DRV8313 的过流保护点
 #define MAX_CURRENT_LIMIT 2.0f
@@ -98,6 +98,10 @@ int main(void)
 	Oled_u8g2_ClearBuffer();
 	Oled_u8g2_ShowUTF8(0, FONT_HEIGHT * 2.5f, "MOTOR Ready!!!");
 	Oled_u8g2_SendBuffer();
+
+	bluetoothState = KT6368A_Begin();
+	printf("[BT] %s name=%s linked=%u\r\n",
+		   KT6368A_StateText(bluetoothState), KT6368A_GetName(), KT6368A_IsLinked());
 
 	xTaskCreate((TaskFunction_t)led0_task, "led0_task", 64, NULL, 2, &LED0Task_Handler);
 	xTaskCreate((TaskFunction_t)OledRefresh_task, "OledRefresh_task", 512, NULL, 6, &OledRefreshTask_Handler);
@@ -235,6 +239,12 @@ void Commander_Proc(void)
 			printf("Hello World!\r\n");
 			break;
 
+		case 'B':
+		case 'b':
+			printf("[BT] %s name=%s linked=%u\r\n",
+				   KT6368A_StateText(bluetoothState), KT6368A_GetName(), KT6368A_IsLinked());
+			break;
+
 		case 'S':
 			switch (USART6_RX_BUF[1])
 			{
@@ -242,12 +252,10 @@ void Commander_Proc(void)
 				target = 0;
 
 				// 切换期间停闭环 + 保持失能：Motor_init() 会 M1_Enable()，不压住就可能切完就爆转
-				foc_pause = 1;
+				isFocPaused = 1;
 				M1_Disable();
 
-				// AS5600 走 I2C 太慢，整个 FOC 环放回 1kHz 任务跑，关掉 TIM10 中断
-				//（不能用 taskENTER_CRITICAL：会屏蔽 SysTick 使 _micros()/delay_ms 死等）
-				foc_loop_in_isr = 0;
+				// 切换期间停闭环，TIM10 中断只在传感器初始化完成后再开
 				TIM_ITConfig(TIM10, TIM_IT_Update, DISABLE);
 
 				MagneticSensor_OptionSelect(MAGNETIC_SENSOR_AS5600); // 磁编码器选择AS5600
@@ -269,7 +277,10 @@ void Commander_Proc(void)
 				Motor_initFOC(1.5018f, CW);
 
 				M1_Disable(); // 切换完成保持失能，必须显式 EU 才使能
-				foc_pause = 0;
+
+				TIM_ClearFlag(TIM10, TIM_FLAG_Update);
+				TIM_ITConfig(TIM10, TIM_IT_Update, ENABLE);
+				isFocPaused = 0;
 
 				printf("SensorChance, AS5600, Motor restart! (disabled, send EU to enable)\r\n");
 				break;
@@ -278,10 +289,10 @@ void Commander_Proc(void)
 				target = 0;
 
 				// 同 S0：停闭环 + 保持失能
-				foc_pause = 1;
+				isFocPaused = 1;
 				M1_Disable();
 
-				// AS5047P 走 SPI（约 15us），可以留在 10kHz 中断里保证电流环带宽
+				// AS5047P 走 SPI（约 15us），10kHz 节拍直接够用
 				TIM_ITConfig(TIM10, TIM_IT_Update, DISABLE);
 
 				MagneticSensor_OptionSelect(MAGNETIC_SENSOR_AS5047P); // 磁编码器选择AS5047P
@@ -305,8 +316,7 @@ void Commander_Proc(void)
 
 				TIM_ClearFlag(TIM10, TIM_FLAG_Update);
 				TIM_ITConfig(TIM10, TIM_IT_Update, ENABLE);
-				foc_loop_in_isr = 1;
-				foc_pause = 0;
+				isFocPaused = 0;
 
 				printf("SensorChance, AS5047P, Motor restart! (disabled, send EU to enable)\r\n");
 				break;
@@ -317,10 +327,9 @@ void Commander_Proc(void)
 				target = 0;
 
 				// 标定靠 setPhaseVoltage() 开环给固定电角度，必须停闭环，否则会被闭环输出覆盖
-				foc_pause = 1;
+				isFocPaused = 1;
 				M1_Disable();
 				TIM_ITConfig(TIM10, TIM_IT_Update, DISABLE); // 标定全在任务里做
-				foc_loop_in_isr = 0;
 
 				// 必须先清零：Motor_initFOC() 只在两参数都非空时才赋值，否则会继续 Skip calib
 				zero_electric_angle = 0;
@@ -333,12 +342,15 @@ void Commander_Proc(void)
 				Motor_initFOC(0, UNKNOWN); // 触发 alignSensor() 实测方向 + 零点
 
 				M1_Disable(); // 标定完立刻失能，等显式 EU
-				foc_pause = 0;
+
+				TIM_ClearFlag(TIM10, TIM_FLAG_Update);
+				TIM_ITConfig(TIM10, TIM_IT_Update, ENABLE);
+				isFocPaused = 0;
 
 				printf("[S2] Done: sensor_direction=%s  zero_electric_angle=%.4f  pole_pairs=%d\r\n",
 					   (sensor_direction == CW) ? "CW" : "CCW",
 					   zero_electric_angle, (int)pole_pairs);
-				printf("[S2] FOC loop left in TASK mode(1kHz); re-send S0/S1 to restore.\r\n");
+				printf("[S2] 10kHz FOC loop restored.\r\n");
 				break;
 
 			default:
@@ -575,22 +587,29 @@ void BeepProc_task(void *pvParameters)
 
 void FOCLoop_task(void *pvParameters)
 {
-	TickType_t xLastWakeTime = xTaskGetTickCount();
+	TIM_ClearFlag(TIM10, TIM_FLAG_Update);
+	TIM_ITConfig(TIM10, TIM_IT_Update, ENABLE);
 
 	while (1)
 	{
-		// foc_pause=1（切换传感器 / 标定中）：闭环整个停手
-		if (!foc_pause)
-		{
-			// 外环恒在 1kHz 任务（位置/速度/力矩环 → 输出 current_sp）
-			move(target);
+		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
-			// 电流环运行位置见 foc_loop_in_isr：为 1 时在 TIM10 中断里跑，这里再调就双跑了
-			if (!foc_loop_in_isr)
-				loopFOC();
-		}
+		if (isFocPaused)
+			continue;
 
-		// every FOC control task need at least 1ms delay otherwise cannot run normally
-		vTaskDelayUntil(&xLastWakeTime, 1);
+		move(target);
+		loopFOC();
+	}
+}
+
+void TIM1_UP_TIM10_IRQHandler(void)
+{
+	if (TIM_GetITStatus(TIM10, TIM_IT_Update) == SET)
+	{
+		TIM_ClearITPendingBit(TIM10, TIM_IT_Update);
+
+		BaseType_t isTaskWoken = pdFALSE;
+		vTaskNotifyGiveFromISR(FOCLoopTask_Handler, &isTaskWoken);
+		portYIELD_FROM_ISR(isTaskWoken);
 	}
 }
